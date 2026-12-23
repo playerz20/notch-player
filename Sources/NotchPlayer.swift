@@ -2,6 +2,9 @@ import AppKit
 import SwiftUI
 import Combine
 import QuartzCore
+#if NOTCH_UPDATES
+import Sparkle
+#endif
 
 private let playerContentHeight: CGFloat = 118
 private let shelfBottomPadding: CGFloat = 12
@@ -223,6 +226,11 @@ private final class NotchHostingView: NSHostingView<NotchContentView> {
 private final class AppDelegate: NSObject, NSApplicationDelegate {
     private let playback = PlaybackController()
     private let shelf = FileShelf()
+    #if NOTCH_UPDATES
+    private lazy var updateController = SPUStandardUpdaterController(
+        startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil
+    )
+    #endif
     private var panel: NotchPanel?
     private var statusItem: NSStatusItem?
     private var mouseTimer: Timer?
@@ -256,6 +264,22 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         soundCloud.submenu = browsers
         menu.addItem(soundCloud)
+        #if NOTCH_UPDATES
+        menu.addItem(.separator())
+        let checkUpdates = NSMenuItem(title: "Проверить обновления…",
+                                      action: #selector(SPUStandardUpdaterController.checkForUpdates(_:)),
+                                      keyEquivalent: "")
+        checkUpdates.target = updateController
+        menu.addItem(checkUpdates)
+        let autoUpdates = NSMenuItem(title: "Устанавливать обновления автоматически",
+                                     action: #selector(toggleAutomaticUpdates(_:)), keyEquivalent: "")
+        autoUpdates.target = self
+        updateController.updater.publisher(for: \.automaticallyDownloadsUpdates)
+            .receive(on: RunLoop.main)
+            .sink { autoUpdates.state = $0 ? .on : .off }
+            .store(in: &subscriptions)
+        menu.addItem(autoUpdates)
+        #endif
         menu.addItem(.separator())
         let quit = NSMenuItem(title: "Выйти из Notch Player", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         menu.addItem(quit)
@@ -281,6 +305,12 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
         playback.toggleSoundCloud(in: source)
         sender.state = playback.isSoundCloudEnabled(in: source) ? .on : .off
     }
+
+    #if NOTCH_UPDATES
+    @objc private func toggleAutomaticUpdates(_ sender: NSMenuItem) {
+        updateController.updater.automaticallyDownloadsUpdates.toggle()
+    }
+    #endif
 
     @objc private func screensChanged() {
         animationGeneration += 1
